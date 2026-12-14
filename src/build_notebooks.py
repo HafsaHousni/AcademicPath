@@ -77,12 +77,25 @@ if IS_DATABRICKS:
 
     # Répertoire de données par défaut sur Databricks si non défini manuellement
     if "ACADEMICPATH_DATA_DIR" not in os.environ:
-        dbfs_dir = Path("/dbfs/FileStore/academicpath_data")
-        try:
-            dbfs_dir.mkdir(parents=True, exist_ok=True)
-            os.environ["ACADEMICPATH_DATA_DIR"] = str(dbfs_dir)
-        except Exception:
-            os.environ["ACADEMICPATH_DATA_DIR"] = "/tmp/academicpath_data"
+        from pyspark.sql import SparkSession
+        _active = SparkSession.getActiveSession()
+        _configured = False
+        if _active is not None:
+            try:
+                _cat = _active.sql("SELECT current_catalog()").first()[0]
+                _sch = _active.sql("SELECT current_schema()").first()[0]
+                _active.sql(f"CREATE VOLUME IF NOT EXISTS `{_cat}`.`{_sch}`.academicpath_data")
+                os.environ["ACADEMICPATH_DATA_DIR"] = f"/Volumes/{_cat}/{_sch}/academicpath_data"
+                _configured = True
+            except Exception:
+                pass
+        if not _configured:
+            dbfs_dir = Path("/dbfs/FileStore/academicpath_data")
+            try:
+                dbfs_dir.mkdir(parents=True, exist_ok=True)
+                os.environ["ACADEMICPATH_DATA_DIR"] = str(dbfs_dir)
+            except Exception:
+                os.environ["ACADEMICPATH_DATA_DIR"] = "/tmp/academicpath_data"
 
 from src.spark_session import get_spark_session
 from src.config import (
